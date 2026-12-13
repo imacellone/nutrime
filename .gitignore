@@ -1,0 +1,54 @@
+# --- Personal Data Guardrails (prevent accidental commits during local tests) ---
+profile.md
+objective.md
+progress-dashboard.html
+input-*/
+output-*/
+history/
+
+# --- Photos & Media (extra safety net) ---
+*.jpg
+*.JPG
+*.jpeg
+*.JPEG
+*.png
+*.PNG
+*.heic
+*.HEIC
+*.webp
+*.gif
+*.mp4
+*.mov
+!docs/*.png
+
+# --- Temporary & Scratch Files ---
+*.tmp
+*.tmp.json
+meal_plan.json
+*.bak
+*.log
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# --- OS & File Managers (Linux / macOS / Windows) ---
+.directory
+*~
+.Trash-*
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- Editors & IDEs ---
+.vscode/
+.idea/
+*.swp
+*.swo
