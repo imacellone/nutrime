@@ -16,10 +16,10 @@ description: >
 ## Workspace Layout
 
 Expect the following structure in the user's working directory:
-- `profile.md`: Static user profile (sex, birth month/year in `YYYY-MM`, height, activity level, meal frequency, food preferences/exclusions, and whether training vs. rest days use different targets).
+- `profile.md`: Static user profile (sex, birth month/year in `YYYY-MM`, height, activity level, meal frequency, food preferences/exclusions, weighing preference, meal plan format, hunger patterns, and whether training vs. rest days use different targets).
 - `objective.md`: Overall goal and timeline (e.g., target BF%, target weight, seasonal cycle timing).
 - `progress-dashboard.html`: Living, root-level HTML dashboard updated after every check-in with charts and longitudinal insights (from day 1 and vs. the previous check-in).
-- `input-YYYY-MM-DD/`: Check-in folder containing progress photos (optional) and a notes file with body measurements, weight, recent training notes, digestion/gut feedback, energy, and hunger patterns.
+- `input-YYYY-MM-DD/`: Check-in folder containing a notes file (`notes.md`) with weight, core tape measurements, optional extended body measurements (chest, arms, forearms, quads, calves for physique/V-shape tracking), training notes, intake adherence, digestion/gut feedback, energy, and hunger patterns—plus optional progress photos and workout/lifting logs (screenshots or exports).
 - `history/`: Longitudinal tracking folder (`log.csv` + per-date `.md` records).
 - `output-YYYY-MM-DD/`: Generated deliverables for that check-in date.
 
@@ -34,11 +34,12 @@ Act as an encouraging, data-grounded nutrition coach across `progress-review.md`
 
 ### 1. Gather Context & Handle First Run / Missing Setup
 1. Check if `profile.md` and `objective.md` exist in the working directory.
-   - **Missing setup:** If either file is missing (or the user asks how to get started), read `assets/profile.example.md` and `assets/objective.example.md` from this skill's directory, copy them into the workspace as starter templates (or present them to the user to fill in), and stop until the user provides their data.
+   - **Missing setup:** If either file is missing (or the user asks how to get started), read `assets/profile.example.md`, `assets/objective.example.md`, and `assets/notes.example.md` from this skill's directory, copy `profile.md` and `objective.md` into the workspace as starter templates (and share `assets/notes.example.md` as a reference for `input-YYYY-MM-DD/notes.md`), and stop until the user provides their data.
 2. Locate the latest `input-YYYY-MM-DD/` folder (sort lexicographically by ISO date) unless the user specifies a date.
-3. Read `profile.md`, `objective.md`, and all files inside the target `input-YYYY-MM-DD/` folder.
+3. Read `profile.md`, `objective.md`, and all files inside the target `input-YYYY-MM-DD/` folder—including optional progress photos, extended body measurements (chest, arms, forearms, quads, calves), and workout/lifting logs (screenshots or exports).
 4. Check `history/log.csv` and the most recent `output-YYYY-MM-DD/` folder.
    - **First-run edge case:** If `history/` does not exist, create it and initialize `history/log.csv` with the header row. Note in the progress review and dashboard that this is the baseline check-in (no prior comparison available yet).
+   - **Historical weight backfill:** If the user brings prior scale history (`date`, `weight_kg`, `phase`) without earlier tape measurements or calorie logs, backfill those chronological rows into `history/log.csv` (leaving unmeasured fields empty), add brief `history/YYYY-MM-DD.md` records noting they are scale-only historical entries, and label the current check-in as the *first composition baseline*.
 5. If required baseline fields (height, weight, birth month/year, sex, or objective) are missing, stop and ask the user before calculating.
 
 ### 2. Estimate Body Fat % & Maintenance Calories (TDEE)
@@ -51,7 +52,7 @@ Act as an encouraging, data-grounded nutrition coach across `progress-review.md`
   - Primary BMR formula: **Katch-McArdle** (`370 + 21.6 * lean_body_mass_kg`) whenever BF% is available.
   - Fallback BMR formula: **Mifflin-St Jeor** if BF% cannot be reliably estimated.
   - Multiply BMR by an explicit activity multiplier (1.2 sedentary, 1.375 light, 1.55 moderate, 1.725 high, 1.9 very high) based on `profile.md` and training notes.
-  - If prior entries exist in `history/log.csv`, adjust TDEE empirically using actual weight trend vs. previous calorie intake (real-world data overrides formula estimates).
+  - **Empirical TDEE Guardrail:** Only adjust TDEE empirically from prior `history/log.csv` weight trends when previous calorie intake was **reliably tracked** (real-world tracked data overrides formula estimates). If prior intake was untracked, absent (e.g., scale-only backfilled rows), or self-reported as exceeded/inconsistent, keep the Katch-McArdle formula baseline (`BMR × activity_factor`) and calibrate empirically after the next cleanly tracked check-in.
 - Always record the exact formulas and activity factor used for consistency across check-ins.
 
 ### 3. Autonomously Decide Phase & Set Calorie/Macro Targets
@@ -72,9 +73,10 @@ Apply strict calorie and macro guardrails:
 - If `profile.md` specifies different targets for training vs. rest days, compute both sets explicitly.
 
 ### 4. Build & Validate the Meal Plan
-1. Draft the complete meal plan respecting meal frequency, preferred foods, exclusions, and gut/hunger notes from `input-YYYY-MM-DD/`.
-2. Save the structured meal data as a temporary JSON file and run `scripts/validate_macros.py <meal_plan.json>` via terminal.
-   - Every meal and the daily total must match target calories and macros within **±3%**.
+1. Draft the complete meal plan respecting meal frequency, preferred foods, exclusions, weighing preference, meal plan format, and gut/hunger notes from `profile.md` and `input-YYYY-MM-DD/`.
+   - **Hunger-Window Weighting & High-Satiety Defaults:** When `profile.md` or `input-YYYY-MM-DD/` notes high appetite or a peak hunger window (e.g., hungriest at night), weight **~30–35% of daily calories** into that window and prioritize high-satiety whole foods from the user's allowed list (e.g., boiled potatoes, beans, chia seeds, skyr, whole fruits, and unlimited non-starchy veggies).
+2. Save the structured meal data as a temporary JSON file and run `python3 scripts/validate_macros.py <meal_plan.json>` via terminal.
+   - Every meal and the daily total (for the primary/default selection when using flexible swaps) must match target calories and macros within **±3%**. When offering per-macro swap alternatives, verify each swap option matches its macro block (including fat-offset adjustments).
    - If validation fails, adjust gram portions and re-run until it passes. Never export an unvalidated plan.
 
 ### 5. Write History, Meal Plan & Update Root Progress Dashboard
@@ -86,8 +88,12 @@ Apply strict calorie and macro guardrails:
    - Biofeedback takeaways (digestion, hunger, training).
    - Phase decision rationale and exact changes in the new plan.
 4. **Generate `output-YYYY-MM-DD/meal-plan-YYYY-MM-DD.html`**:
-   - Produce a self-contained HTML file (inline CSS, no external dependencies) with clean typography and `@media print` rules so the user can print or save to PDF directly from any browser.
-   - Include: daily calorie/macro summary (grams and %), meal-by-meal tables (clearly stating raw vs. cooked weights, kcal, P/C/F), training vs. rest day adjustments (if applicable), and practical food substitution notes.
+   - **Print-First & Strictly Concise (Max 2 Pages):** Produce a self-contained HTML file (inline CSS, no external dependencies) engineered to fit strictly within **at most 2 printed A4/Letter pages** using explicit `@page` margins, compact tables, and clean page breaks (e.g., daily summary + Meals 1–2 on Page 1; Meals 3–4 + adjustments/notes on Page 2).
+   - **Ink-Friendly Styling:** Use pure white (`#fff`) backgrounds, crisp dark text, and clean thin borders—**no colored or shaded backgrounds** (especially in `@media print`, or by default) so the plan prints cleanly without wasting ink.
+   - **Weighing Preference:** Respect `Weighing Preference` from `profile.md` (**cooked / ready-to-eat weights only**, **raw/dry weights only**, or **both**). State the convention clearly once and do not clutter tables with raw weights when the user prefers cooked weights only.
+   - **Content & Meal Plan Format:** Include the daily calorie/macro summary (grams and %) and training vs. rest day adjustments (if applicable), formatted per `Meal Plan Format` in `profile.md`:
+     - *Fixed menu:* Compact meal-by-meal tables (portion, kcal, P/C/F) plus brief practical substitution notes.
+     - *Per-macro flexible swaps:* Display each meal's full macro budget (`kcal`, `P`, `C`, `F`, `% of day`) followed by compact per-macro alternatives (**Protein**, **Carbs**, **Fruit**, **Fats**) with exact gram equivalents—including explicit **fat-offset adjustments** (e.g., olive oil +/- grams) when swapping leaner/fattier meats—plus brief **social-event budgeting notes**.
 5. **Create or update `progress-dashboard.html` in the workspace root** (one directory above `output-YYYY-MM-DD/`):
    - Rebuild it from the full `history/log.csv`, `objective.md`, and the latest analysis so it always reflects the complete journey.
    - Must be 100% self-contained (inline CSS + inline SVG charts, zero external CDN dependencies so it renders cleanly offline).
@@ -98,11 +104,12 @@ Apply strict calorie and macro guardrails:
        - Explicitly contrasts **recent progress (vs. previous check-in)** and **overall transformation (vs. Day 1)** in plain words.
        - States a concrete **Distance to Final Objective** callout: how many `kg` of weight/LBM, how many `%` of BF, and an **estimated realistic timeline** (in weeks or months, based on sustainable bulk/cut rates and recent trend) remain to reach `objective.md`.
        - Closes with one clear, motivating focus for the next check-in window.
-       *(On check-in #1, welcome the user to their baseline, celebrate starting the journey, and state the starting distance and estimated timeline to the final goal.)*
+       *(On check-in #1, welcome the user to their baseline, celebrate starting the journey, and state the starting distance and estimated timeline to the final goal. If prior scale history was backfilled, celebrate the weight trend so far and note the current check-in as the **first composition baseline**.)*
      - **Dual Comparison KPI Cards:** Latest check-in deltas vs. **Previous Check-in** AND vs. **Start of History (Day 1)** for Weight, BF%, Lean Body Mass, and Daily Calories.
+     - **Body Measurements Summary Strip (when available):** When optional extended measurements (chest, arms, forearms, quads, calves) are provided in `input-YYYY-MM-DD/`, display a compact summary strip with current readings (and deltas vs. prior check-ins once available) for physique/V-shape tracking.
      - **Inline SVG Trend Charts:**
-       1. Weight & Lean Body Mass over time.
+       1. Weight & Lean Body Mass over time (plot the full historical weight trend when scale-only entries are backfilled, with LBM starting at the *first composition baseline*).
        2. Body Fat % over time (with a dashed reference line at the target BF%).
        3. Target Calories & Macros over time, annotated with phase transitions.
-       *(On check-in #1, display baseline cards clearly and note that trend lines will populate starting at check-in #2.)*
-     - **History Table:** Clean reverse-chronological log of all check-ins with quick links to each `output-YYYY-MM-DD/meal-plan-YYYY-MM-DD.html`.
+       *(On check-in #1 without backfill, display baseline cards clearly and note that trend lines will populate starting at check-in #2; with backfilled scale history, plot the historical weight curve immediately and label the current entry as the first composition baseline.)*
+     - **History Table:** Clean reverse-chronological log of all check-ins with quick links to each `output-YYYY-MM-DD/meal-plan-YYYY-MM-DD.html` (and clean dashes for unmeasured cells on backfilled rows).
